@@ -6,6 +6,8 @@ FTP or SFTP host with `lftp`.
 - `deploy.sh` — loads `.env`, validates credentials, normalises permissions and
   mirrors a build directory.
 - `action.yml` — GitHub composite action that runs the same script in CI.
+- `deploy-all.sh` — pulls every site checked out next to this repository and
+  deploys the ones that changed.
 - `runs.sh` — prints recent Actions runs for a configured set of repositories.
 - `sync.sh` — refreshes the vendored `_shared/` copies in local checkouts.
 - `update.sh` — builds a site and prints the preview command; each site keeps a
@@ -537,6 +539,33 @@ Using `@main` means the deploy step always runs the latest `deploy.sh`:
 Pin a tag or commit SHA instead of `main` if you prefer updates to be explicit.
 For SFTP, use the `SFTP_*` secrets and `protocol: sftp`. Optional inputs are
 `port`, `lftp-options`, `exclude`, and `skip-if-unconfigured`.
+
+## Deploy all sites
+
+`deploy-all.sh` pulls `site-tooling` and every site checked out next to it (any
+sibling git checkout with an executable `deploy.sh`), then runs each site's own
+`./deploy.sh`, exactly as if you ran it by hand.
+
+```bash
+./deploy-all.sh                      # pull + deploy every site that changed
+./deploy-all.sh example.com          # just this site
+./deploy-all.sh --pull-only          # update everything, upload nothing
+./deploy-all.sh --no-pull            # deploy what is checked out now
+./deploy-all.sh --allow-dirty        # also deploy uncommitted changes
+./deploy-all.sh --force              # redeploy sites that are up to date
+```
+
+- Pulls are fast-forward only. A diverged checkout is reported and skipped.
+- Sites without a `.env`, or with uncommitted changes, are skipped.
+- After a clean deploy the commit is saved in the site's
+  `.git/deploy-all-last`; the next run skips the site until `HEAD` moves.
+  Deploys made another way are not recorded, so use `--force` after those.
+- One failing site does not stop the others; the exit code reports failures.
+
+To run it from the folder that holds your checkouts, symlink it there:
+`ln -s site-tooling/deploy-all.sh deploy-all.sh`. Set `DEPLOY_ROOT` to scan a
+different folder. The vendored copy in a site's `_shared/` deploys only that
+site.
 
 ## Run feed
 

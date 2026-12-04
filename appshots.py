@@ -31,7 +31,7 @@ BORDERS_DIR = Path(__file__).resolve().parent / "borders"
 DEFAULT_BORDER = BORDERS_DIR / "iphone-18-pro-black-landscape.png"
 
 try:
-    from PIL import Image, ImageDraw, ImageOps
+    from PIL import Image, ImageChops, ImageDraw, ImageOps
 except ImportError:
     print(
         "Pillow is required: python3 -m pip install -r requirements.txt",
@@ -74,14 +74,19 @@ def resolve_border(value: str) -> Path:
     raise SystemExit(f"--border {value!r} not found. Available borders: {names}")
 
 
-def detect_window(border: Image.Image) -> tuple[int, int, int, int]:
-    """Find the transparent screen area enclosed by the frame.
+def analyze_border(
+    border: Image.Image,
+) -> tuple[tuple[int, int, int, int], Image.Image]:
+    """Find the screen cutout and the device silhouette.
 
-    Transparent pixels touching the image edge are the surround; the screen is
-    the transparent region they do not reach. Returns x1,y1,x2,y2.
+    Returns the screen window (x1,y1,x2,y2) and a full-size mask that is 0 in
+    the transparent surround outside the device and 255 elsewhere. Clipping a
+    rectangular capture to that mask keeps its square corners from poking out
+    past the rounded frame.
     """
-    mask = border.getchannel("A").point(lambda v: 255 if v == 0 else 0)
-    w, h = mask.size
+    transparent = border.getchannel("A").point(lambda v: 255 if v == 0 else 0)
+    interior = transparent.copy()
+    w, h = interior.size
     seeds = [
         (0, 0),
         (w - 1, 0),
@@ -93,12 +98,18 @@ def detect_window(border: Image.Image) -> tuple[int, int, int, int]:
         (w - 1, h // 2),
     ]
     for seed in seeds:
-        if mask.getpixel(seed) == 255:
-            ImageDraw.floodfill(mask, seed, 0)
-    bbox = mask.getbbox()
-    if bbox is None:
+        if interior.getpixel(seed) == 255:
+            ImageDraw.floodfill(interior, seed, 0)
+    window = interior.getbbox()
+    if window is None:
         raise SystemExit("could not find a transparent screen window in the border")
-    return bbox
+    exterior = ImageChops.subtract(transparent, interior)
+    silhouette = ImageChops.invert(exterior)
+    return window, silhouette
+
+
+def detect_window(border: Image.Image) -> tuple[int, int, int, int]:
+    return analyze_border(border)[0]
 
 
 def parse_window(value: str) -> tuple[int, int, int, int]:
@@ -170,8 +181,10 @@ def main() -> int:
 
     border_path = resolve_border(args.border) if args.border else DEFAULT_BORDER
     border = Image.open(border_path).convert("RGBA")
-    window = args.window if args.window is not None else detect_window(border)
+    detected_window, shot_mask = analyze_border(border)
+    window = args.window if args.window is not None else detected_window
     x1, y1, x2, y2 = window
+    shot_mask = shot_mask.crop(window)
     print(
         f"Border: {border_path.name} ({border.width}×{border.height}), "
         f"screen {x1},{y1},{x2},{y2}"
@@ -197,6 +210,11 @@ def main() -> int:
             )
         else:
             layer = ImageOps.fit(shot, (win_w, win_h), Image.Resampling.LANCZOS)
+
+        # Clear the capture's square corners where they fall outside the
+        # device silhouette, then draw the frame over it so its rounded cutout
+        # masks the rest.
+        layer.putalpha(ImageChops.multiply(layer.getchannel("A"), shot_mask))
 
         # Place the capture first and the frame over it, so the frame's bezel
         # masks the screenshot's square corners at the rounded screen cutout.

@@ -3,37 +3,102 @@
 
 Keep raw captures in a source folder such as `source/app-screenshots/<app>/`
 and write the composited files into the published images folder, for example
-`static/images/apps/<app>/` or `images/apps/<app>/`.
-
-Every site uses the same phone border, phone-border.png next to this script,
-so normally only the output folder and the captures are needed:
+`static/images/apps/<app>/` or `images/apps/<app>/`:
 
     appshots.py --out static/images/apps/my-app \
         source/app-screenshots/my-app/*.png
 
---border and --window override the shared border and its screen rectangle
-(x1,y1,x2,y2). Files are named after the input stems, so keep the input names
-meaningful (`insects.png`, `bones.png`, `menu.png`).
+By default it uses the latest frame, `iphone-18-pro-black-landscape.png` in
+`borders/`. `--border` picks another frame by name (for example
+`--border iphone-16`) or by path. The screen window is detected from the
+frame's transparent cutout; `--window x1,y1,x2,y2` overrides it. Run
+`--list-borders` to see the frames and their windows.
+
+Files are named after the input stems, so keep the input names meaningful
+(`insects.png`, `bones.png`, `menu.png`).
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
-# The shared border and the screen rectangle inside it.
-DEFAULT_BORDER = Path(__file__).resolve().parent / "phone-border.png"
-DEFAULT_WINDOW = (290, 70, 2386, 1248)
+# The latest device frame is the default; the generic phone-border.png is
+# available as `--border phone-border`.
+BORDERS_DIR = Path(__file__).resolve().parent / "borders"
+DEFAULT_BORDER = BORDERS_DIR / "iphone-18-pro-black-landscape.png"
 
 try:
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageDraw, ImageOps
 except ImportError:
     print(
         "Pillow is required: python3 -m pip install -r requirements.txt",
         file=sys.stderr,
     )
     raise SystemExit(1)
+
+
+def slugify(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+
+
+def resolve_border(value: str) -> Path:
+    """Resolve a border path or a name from the borders/ folder."""
+    path = Path(value)
+    if path.is_file():
+        return path
+
+    # A bare filename that lives in the borders/ folder.
+    in_borders = BORDERS_DIR / path.name
+    if in_borders.is_file():
+        return in_borders
+
+    slug = slugify(value)
+    if slug == "default":
+        return DEFAULT_BORDER
+
+    available = sorted(BORDERS_DIR.glob("*.png"))
+    exact = BORDERS_DIR / f"{slug}.png"
+    if slug and exact.is_file():
+        return exact
+    matches = [p for p in available if slug and slug in slugify(p.stem)]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        names = ", ".join(p.stem for p in matches)
+        raise SystemExit(f"--border {value!r} is ambiguous: {names}")
+
+    names = ", ".join(p.stem for p in available) or "none"
+    raise SystemExit(f"--border {value!r} not found. Available borders: {names}")
+
+
+def detect_window(border: Image.Image) -> tuple[int, int, int, int]:
+    """Find the transparent screen area enclosed by the frame.
+
+    Transparent pixels touching the image edge are the surround; the screen is
+    the transparent region they do not reach. Returns x1,y1,x2,y2.
+    """
+    mask = border.getchannel("A").point(lambda v: 255 if v == 0 else 0)
+    w, h = mask.size
+    seeds = [
+        (0, 0),
+        (w - 1, 0),
+        (0, h - 1),
+        (w - 1, h - 1),
+        (w // 2, 0),
+        (w // 2, h - 1),
+        (0, h // 2),
+        (w - 1, h // 2),
+    ]
+    for seed in seeds:
+        if mask.getpixel(seed) == 255:
+            ImageDraw.floodfill(mask, seed, 0)
+    bbox = mask.getbbox()
+    if bbox is None:
+        raise SystemExit("could not find a transparent screen window in the border")
+    return bbox
 
 
 def parse_window(value: str) -> tuple[int, int, int, int]:
@@ -55,18 +120,21 @@ def main() -> int:
     )
     parser.add_argument(
         "--border",
-        type=Path,
-        default=DEFAULT_BORDER,
-        help="phone border PNG (default: the shared phone-border.png)",
+        help="phone border name from borders/ or a PNG path "
+        "(default: iphone-18-pro-black-landscape)",
     )
     parser.add_argument(
         "--window",
         type=parse_window,
-        default=DEFAULT_WINDOW,
         help="screen rectangle inside the border: x1,y1,x2,y2 "
-        "(default: %s)" % ",".join(map(str, DEFAULT_WINDOW)),
+        "(default: detected from the frame)",
     )
-    parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument(
+        "--list-borders",
+        action="store_true",
+        help="list the borders in borders/ with their screen windows and exit",
+    )
+    parser.add_argument("--out", help="output directory")
     parser.add_argument(
         "--width", type=int, default=1200, help="output width (default: 1200)"
     )
@@ -80,11 +148,34 @@ def main() -> int:
         help="how to fit a screenshot into the window (default: cover)",
     )
     parser.add_argument("--prefix", default="", help="prefix for output filenames")
-    parser.add_argument("shots", nargs="+", help="raw screenshot files")
+    parser.add_argument("shots", nargs="*", help="raw screenshot files")
     args = parser.parse_args()
 
-    border = Image.open(args.border).convert("RGBA")
-    x1, y1, x2, y2 = args.window
+    if args.list_borders:
+        for path in sorted(BORDERS_DIR.glob("*.png")):
+            with Image.open(path) as opened:
+                frame = opened.convert("RGBA")
+                window = detect_window(frame)
+                width, height = frame.size
+            print(
+                f"{path.stem:34} {width}×{height}  window={','.join(map(str, window))}"
+            )
+        return 0
+
+    if not args.shots:
+        parser.error("provide at least one screenshot, or use --list-borders")
+
+    if not args.out:
+        parser.error("--out is required")
+
+    border_path = resolve_border(args.border) if args.border else DEFAULT_BORDER
+    border = Image.open(border_path).convert("RGBA")
+    window = args.window if args.window is not None else detect_window(border)
+    x1, y1, x2, y2 = window
+    print(
+        f"Border: {border_path.name} ({border.width}×{border.height}), "
+        f"screen {x1},{y1},{x2},{y2}"
+    )
     if x2 > border.width or y2 > border.height:
         parser.error(
             f"window {x1},{y1},{x2},{y2} is outside the "
@@ -107,8 +198,11 @@ def main() -> int:
         else:
             layer = ImageOps.fit(shot, (win_w, win_h), Image.Resampling.LANCZOS)
 
-        composed = border.copy()
+        # Place the capture first and the frame over it, so the frame's bezel
+        # masks the screenshot's square corners at the rounded screen cutout.
+        composed = Image.new("RGBA", border.size, (0, 0, 0, 0))
         composed.alpha_composite(layer, (x1, y1))
+        composed.alpha_composite(border)
 
         if args.width > 0 and composed.width != args.width:
             height = round(composed.height * args.width / composed.width)

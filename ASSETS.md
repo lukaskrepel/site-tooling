@@ -72,9 +72,17 @@ The 2× rule keeps images sharp on high-density screens. Sources wider than
 
 ## App screenshots
 
-`appshots.py` pastes raw captures into the shared phone border,
-`phone-border.png` in this repository (2674×1316, transparent screen window at
-290,70–2386,1248). Sites don't keep their own copy.
+`appshots.py` pastes raw captures into a phone border. Frames live in
+`borders/` and are selected with `--border <name>`; the default is the latest
+frame, `iphone-18-pro-black-landscape`, and the generic frame is `phone-border`.
+The screen window is detected from each frame's transparent cutout, so run
+`appshots.py --list-borders` to see it. Sites don't keep their own copy.
+
+| Frame in `borders/`             | Size      | Screen window    |
+| ------------------------------- | --------- | ---------------- |
+| `iphone-18-pro-black-landscape` | 2760×1350 | 69,72–2691,1278  |
+| `iphone-16-black-landscape`     | 2736×1359 | 90,90–2646,1269  |
+| `phone-border`                  | 2674×1316 | 290,70–2387,1249 |
 
 | File                                 | Size                                                                      | Format |
 | ------------------------------------ | ------------------------------------------------------------------------- | ------ |

@@ -22,9 +22,8 @@ FTP or SFTP host with `lftp`.
 - `lazy-load.py` — adds `loading="lazy"` to images in built pages.
 - `media.py` — converts media into published output from a `media.json` manifest.
 - `imgopt.py` — compatibility command line for the older `--src/--out` interface.
-- `appshots.py` — composites raw screenshots into the shared phone border
-  (`phone-border.png`) and writes
-  WebP files.
+- `appshots.py` — composites raw screenshots into a phone border (defaulting
+  to the latest frame in `borders/`) and writes WebP files.
 - `favicons.py` — generates a favicon and app-icon set from one source image.
 - `ogimage.py` — generates a 1200×630 social share image from a logo or still.
 
@@ -444,10 +443,8 @@ build script.
 
 ## App screenshots
 
-`appshots.py` composites raw screenshot captures into the shared phone border
-and exports WebP files. Every site uses the same border, `phone-border.png` in
-this repository (so `_shared/phone-border.png` in a site); do not keep a copy in
-a site's `source/`. Keep raw captures in `source/app-screenshots/<app>/` and
+`appshots.py` composites raw screenshot captures into a phone border and
+exports WebP files. Keep raw captures in `source/app-screenshots/<app>/` and
 write the composited files into the published images folder, for example
 `static/images/apps/<app>/`:
 
@@ -458,10 +455,22 @@ python3 _shared/appshots.py \
   source/app-screenshots/my-app/*.png
 ```
 
-The border's screen window is built in (`290,70,2386,1248`). `--border` and
-`--window` exist only to try out a different frame; change the shared file
-instead so every site stays the same. Files are named after the input stems,
-so use meaningful names such as `insects.png`, `bones.png`, and `menu.png`.
+By default it uses the latest device frame,
+`borders/iphone-18-pro-black-landscape.png`; do not keep a copy in a site's
+`source/`. All frames live in `borders/` and are selected by name, with the
+generic `phone-border` available as well:
+
+```bash
+python3 _shared/appshots.py --border iphone-16 \
+  --out static/images/apps/my-app \
+  source/app-screenshots/my-app/*.png
+```
+
+The screen window is detected from the frame's transparent cutout, so you don't
+pass coordinates. `--window x1,y1,x2,y2` overrides the detection, and
+`--list-borders` prints the available frames with their windows. Files are
+named after the input stems, so use meaningful names such as `insects.png`,
+`bones.png`, and `menu.png`.
 
 Use the same three-up fan everywhere:
 

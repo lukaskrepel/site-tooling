@@ -84,13 +84,16 @@ The screen window is detected from each frame's transparent cutout, so run
 | `iphone-16-black-landscape`     | 2736×1359 | 90,90–2646,1269  |
 | `phone-border`                  | 2674×1316 | 290,70–2387,1249 |
 
-| File                                 | Size                                                                      | Format |
-| ------------------------------------ | ------------------------------------------------------------------------- | ------ |
-| `source/app-screenshots/<app>/*.png` | raw captures at the app's own resolution, 16:9 landscape (e.g. 2400×1350) | PNG    |
+| File                                 | Size                                                                                | Format |
+| ------------------------------------ | ----------------------------------------------------------------------------------- | ------ |
+| `source/app-screenshots/<app>/*.png` | the frame's screen window at 1× or larger (2622×1206 for the default iPhone 18 Pro) | PNG    |
 
-Captures are scaled to fit the 2096×1178 window, so anything 16:9 and at least
-that size works. Name each capture after what it shows (`insects.png`,
-`menu.png`); the output files keep those names.
+Match each capture to the frame's screen window: it is fitted into that window,
+so a different aspect ratio is cropped. The default `iphone-18-pro-black-landscape`
+frame expects 2622×1206 (Dynamic Island strip and home indicator included), which
+is the size the app screenshot harnesses render. The generic `phone-border` frame
+is 16:9, so it still takes `2400×1350`-style captures. Name each capture after what
+it shows (`insects.png`, `menu.png`); the output files keep those names.
 
 ## Fonts
 

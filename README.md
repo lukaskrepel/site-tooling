@@ -710,6 +710,10 @@ git subtree add --prefix _shared <tooling-repo-url> main --squash
 `bash` and `lftp`. Install `lftp` with `brew install lftp` on macOS or
 `apt-get install lftp` on Debian/Ubuntu. `appshots.py`, `favicons.py`,
 `media.py`, `imgopt.py`, and `ogimage.py` also need Pillow: `python3 -m pip install -r requirements.txt`.
+Video jobs need whatever encoder their `command` names: usually `ffmpeg`
+(`brew install ffmpeg` or `apt-get install ffmpeg`), or the built-in
+`avconvert` on macOS. `avconvert` cannot read DNxHR or other non-Apple
+mezzanine formats, so masters like those need `ffmpeg`.
 
 The password is passed to `lftp` through `LFTP_PASSWORD`, so it never appears in
 the process list, on disk, or in a workflow log.

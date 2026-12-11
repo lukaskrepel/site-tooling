@@ -25,7 +25,6 @@ FTP or SFTP host with `lftp`.
   for sites without extra steps; their `scripts/build.sh` executes it.
 - `lazy-load.py` — adds `loading="lazy"` to images in built pages.
 - `media.py` — converts media into published output from a `media.json` manifest.
-- `imgopt.py` — compatibility command line for the older `--src/--out` interface.
 - `appshots.py` — composites raw screenshots into a phone border (defaulting
   to the latest frame in `borders/`) and writes WebP files.
 - `favicons.py` — generates a favicon and app-icon set from one source image.
@@ -439,15 +438,8 @@ output newer than its source is skipped; `--force` remakes everything. A missing
 source or an unresolved `refs` entry is an error, not a warning. Hand-authored
 `.webp` files are copied through unchanged.
 
-`imgopt.py` keeps the older command line working for sites that have not moved
-to a manifest; it uses the same engine and the same flags as before:
-
-```bash
-python3 _shared/imgopt.py --src static/images --out dist \
-  --refs template.html static/styles.css
-python3 _shared/imgopt.py --src static/videos --out dist --match '*.jpg' \
-  --max-width 1280 --quality 80 --prune-source --cache .cache/imgopt
-```
+To force a re-encode on every build (for example while tuning quality), set
+`skip_up_to_date: false` on the job; the cache keeps repeat builds fast.
 
 In GitHub Actions, install Pillow in the build job (`actions/setup-python`
 followed by `pip install -r _shared/requirements.txt`) before running the
@@ -651,9 +643,8 @@ Requires `gh` with `gh auth login`.
 The CI deploy step runs this repository directly, but site builds call the
 vendored Python tools (`_shared/cache-bust.py`, `_shared/content.py`,
 `_shared/lazy-load.py`, `_shared/mdpage.py`, `_shared/media.py`,
-`_shared/pagebuild.py`, and the `_shared/imgopt.py` compatibility wrapper) both
-locally and in CI, and CI installs `_shared/requirements.txt`. Keep every copy
-current. Refresh them with:
+`_shared/pagebuild.py`) both locally and in CI, and CI installs
+`_shared/requirements.txt`. Keep every copy current. Refresh them with:
 
 ```bash
 cp .sync.env.example .sync.env   # .sync.env is gitignored
@@ -755,7 +746,7 @@ git subtree add --prefix _shared <tooling-repo-url> main --squash
 
 `bash` and `lftp`. Install `lftp` with `brew install lftp` on macOS or
 `apt-get install lftp` on Debian/Ubuntu. `appshots.py`, `favicons.py`,
-`media.py`, `imgopt.py`, `ogimage.py`, `trim-screenshot.py`, and
+`media.py`, `ogimage.py`, `trim-screenshot.py`, and
 `update-website-thumbs.py` also need Pillow: `python3 -m pip install -r requirements.txt`.
 `update-website-thumbs.py` needs Google Chrome or Chromium.
 Video jobs need whatever encoder their `command` names: usually `ffmpeg`

@@ -87,9 +87,19 @@ def link_replacer_plain(match: re.Match[str]) -> str:
     return f'<a href="{url}">{label}</a>'
 
 
-def md_to_html(text: str, link: Callable[[re.Match[str]], str] = link_replacer) -> str:
-    """Escape text, then apply the small Markdown subset the sites use."""
-    text = html.escape(text, quote=True)
+def md_to_html(
+    text: str,
+    link: Callable[[re.Match[str]], str] = link_replacer,
+    *,
+    escape: bool = True,
+) -> str:
+    """Escape text, then apply the small Markdown subset the sites use.
+
+    Sites whose copy allows raw HTML pass `escape=False`; the emphasis and link
+    patterns are the same either way.
+    """
+    if escape:
+        text = html.escape(text, quote=True)
     text = BOLD_RE.sub(r"<strong>\1</strong>", text)
     text = BOLD_UNDERSCORE_RE.sub(r"<strong>\1</strong>", text)
     text = ITALIC_RE.sub(r"<em>\1</em>", text)

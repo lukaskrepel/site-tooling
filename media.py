@@ -29,6 +29,7 @@ Image job keys:
     max_width         downscale wider sources, never upscale
     widths            extra srcset widths, written as <name>-<width>.<ext>
     size              exact [width, height]
+    expect_size       fail unless the source is exactly [width, height]
     crop, aspect      crop the centre to an aspect ratio before resizing
     trim              crop fully transparent borders
     resize            round | truncate (height rounding; default round)
@@ -113,6 +114,7 @@ IMAGE_KEYS = {
     "trim",
     "resize",
     "only_if_smaller",
+    "expect_size",
     "exif_transpose",
     "prune_source",
     "refs",
@@ -501,6 +503,14 @@ def validate_manifest(manifest: dict) -> None:
             not isinstance(spec["size"], list) or len(spec["size"]) != 2
         ):
             fail(f"job {index + 1}: size must be [width, height]")
+        if "expect_size" in spec and (
+            not isinstance(spec["expect_size"], list)
+            or len(spec["expect_size"]) != 2
+            or not all(
+                isinstance(value, int) and value > 0 for value in spec["expect_size"]
+            )
+        ):
+            fail(f"job {index + 1}: expect_size must be [width, height]")
 
 
 def image_settings(job: dict, width: int | None) -> dict:
@@ -620,7 +630,16 @@ def run_image_job(job: dict, ctx: Context) -> None:
             for relative in collect_sources(job, source_root, ctx)
         ]
 
+    expect_size = job.get("expect_size")
     for source, relative in sources:
+        if expect_size:
+            with Image.open(source) as probe:
+                width, height = probe.size
+            if [width, height] != expect_size:
+                fail(
+                    f"{source} is {width}x{height}, "
+                    f"expected {expect_size[0]}x{expect_size[1]}"
+                )
         if format_name == "copy":
             target = out / relative if relative is not None else out
             if not force and is_up_to_date(source, [target]):

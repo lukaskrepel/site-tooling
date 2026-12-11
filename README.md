@@ -19,6 +19,10 @@ FTP or SFTP host with `lftp`.
 - `mdpage.py` — renders Markdown files as one HTML page each.
 - `pagebuild.py` — builds `dist/index.html` from `template.html`, `content.md`
   and `static/` for sites without extra build steps.
+- `sitebuild.py` — the build steps every site script otherwise copies: sync
+  `static/` to `dist/`, the generated-page comment, and URL rewriting.
+- `build.sh` — the default build pipeline (`pagebuild.py` plus cache busting)
+  for sites without extra steps; their `scripts/build.sh` executes it.
 - `lazy-load.py` — adds `loading="lazy"` to images in built pages.
 - `media.py` — converts media into published output from a `media.json` manifest.
 - `imgopt.py` — compatibility command line for the older `--src/--out` interface.
@@ -26,6 +30,9 @@ FTP or SFTP host with `lftp`.
   to the latest frame in `borders/`) and writes WebP files.
 - `favicons.py` — generates a favicon and app-icon set from one source image.
 - `ogimage.py` — generates a 1200×630 social share image from a logo or still.
+- `trim-screenshot.py` — crops the drop shadow from a macOS window capture.
+- `update-website-thumbs.py` — headless-Chrome website preview thumbnails from a
+  JSON list of sites.
 
 See [ASSETS.md](ASSETS.md) for the source files each site needs, with sizes
 and formats.
@@ -142,12 +149,15 @@ python3 _shared/pagebuild.py
 ```
 
 The defaults are `template.html`, `content.md`, `static/`, and `dist`; every
-path can be overridden. A site with more build steps (language variants, feeds,
-data-driven sections) keeps its own `scripts/build.py` and imports
-`content.py` for the `[LABEL:]` grammar, inline Markdown, and bilingual
-splitting instead of copying that code. cartoon-box.com and jillestheintern.com
-use `pagebuild.py` directly; clubbaboo.com, frameorder.nl and lukaskrepel.nl
-import `content.py`.
+path can be overridden. A site can also run `_shared/build.sh`, which does the
+same and then adds cache-busting hashes, so its `scripts/build.sh` is a single
+`exec`. A site with more build steps (language variants, feeds, data-driven
+sections) keeps its own `scripts/build.py` and imports `content.py` for the
+`[LABEL:]` grammar, inline Markdown, and bilingual splitting instead of copying
+that code, and `sitebuild.py` for `sync_static`, the generator comment, and
+`rewrite_site_url`. cartoon-box.com and jillestheintern.com use `pagebuild.py`
+directly; clubbaboo.com, frameorder.nl, lukaskrepel.nl, patrickschoenmaker.com,
+pianoto.nl and scripple.nl import `content.py`.
 
 The grammar itself is one small format: `[LABEL: name]` blocks, `>` paragraphs,
 `- ` lists, `**bold**`, `*italic*`, `__bold__`, `_italic_`, and `[links](url)`.
@@ -162,28 +172,28 @@ to `/en/` without cookies:
 
 ```html
 <script>
-	(function () {
-		var root = document.documentElement;
-		if (root.lang !== "nl") return;
+  (function () {
+    var root = document.documentElement;
+    if (root.lang !== "nl") return;
 
-		// Never redirect crawlers or link previews.
-		if (/bot|crawl|spider|slurp|preview/i.test(navigator.userAgent)) return;
-		// Allow a manual override from the URL.
-		if (/[?&]lang=nl(?:&|$)/.test(location.search)) return;
+    // Never redirect crawlers or link previews.
+    if (/bot|crawl|spider|slurp|preview/i.test(navigator.userAgent)) return;
+    // Allow a manual override from the URL.
+    if (/[?&]lang=nl(?:&|$)/.test(location.search)) return;
 
-		var preferred = null;
-		try {
-			preferred = localStorage.getItem("lang");
-		} catch (error) {}
+    var preferred = null;
+    try {
+      preferred = localStorage.getItem("lang");
+    } catch (error) {}
 
-		if (!preferred) {
-			var languages = navigator.languages || [navigator.language || ""];
-			var primary = String(languages[0] || "").toLowerCase();
-			preferred = primary.indexOf("en") === 0 ? "en" : "nl";
-		}
+    if (!preferred) {
+      var languages = navigator.languages || [navigator.language || ""];
+      var primary = String(languages[0] || "").toLowerCase();
+      preferred = primary.indexOf("en") === 0 ? "en" : "nl";
+    }
 
-		if (preferred === "en") location.replace("en/");
-	})();
+    if (preferred === "en") location.replace("en/");
+  })();
 </script>
 ```
 
@@ -192,13 +202,13 @@ redirect respects it later:
 
 ```js
 document.querySelectorAll(".lang-option").forEach((link) => {
-	link.addEventListener("click", () => {
-		const lang = link.getAttribute("hreflang");
-		if (lang !== "nl" && lang !== "en") return;
-		try {
-			localStorage.setItem("lang", lang);
-		} catch (error) {}
-	});
+  link.addEventListener("click", () => {
+    const lang = link.getAttribute("hreflang");
+    if (lang !== "nl" && lang !== "en") return;
+    try {
+      localStorage.setItem("lang", lang);
+    } catch (error) {}
+  });
 });
 ```
 
@@ -275,7 +285,9 @@ which is how renames are expressed. Outputs are written with 0644 permissions.
 - `format` is `webp`, `jpeg`, `png`, or `copy` (byte-for-byte, e.g. GIFs).
 - `max_width` downscales wider sources and never upscales; `widths` also writes
   `<name>-640.<ext>` variants for `srcset`; `size` resizes to exact dimensions;
-  `crop: "center"` with `aspect` crops before resizing; `trim` removes fully
+  `expect_size` fails the job when a source is another size (useful when a
+  screenshot harness must keep a fixed resolution); `crop: "center"` with
+  `aspect` crops before resizing; `trim` removes fully
   transparent borders.
 - `quality` (default 82), `method` (WebP effort, default 4), `progressive`
   (JPEG, default on), `flatten` (JPEG transparency on white), `mode` (`rgb`
@@ -303,31 +315,31 @@ qualities to the site; lukaskrepel.nl and jillestheintern.com publish this way.
 
 ```json
 {
-	"jobs": [
-		{
-			"src": "source/images",
-			"out": "static/images",
-			"match": ["**/*.jpg", "**/*.jpeg"],
-			"format": "jpeg",
-			"max_width": 1600,
-			"quality": 80,
-			"progressive": false
-		},
-		{
-			"src": "source/images",
-			"out": "static/images",
-			"match": ["**/*.png"],
-			"format": "png",
-			"max_width": 1600,
-			"only_if_smaller": "copy"
-		},
-		{
-			"src": "source/images",
-			"out": "static/images",
-			"match": ["**/*.gif"],
-			"format": "copy"
-		}
-	]
+  "jobs": [
+    {
+      "src": "source/images",
+      "out": "static/images",
+      "match": ["**/*.jpg", "**/*.jpeg"],
+      "format": "jpeg",
+      "max_width": 1600,
+      "quality": 80,
+      "progressive": false
+    },
+    {
+      "src": "source/images",
+      "out": "static/images",
+      "match": ["**/*.png"],
+      "format": "png",
+      "max_width": 1600,
+      "only_if_smaller": "copy"
+    },
+    {
+      "src": "source/images",
+      "out": "static/images",
+      "match": ["**/*.gif"],
+      "format": "copy"
+    }
+  ]
 }
 ```
 
@@ -340,26 +352,26 @@ generated files. This is the shape frameorder.nl uses:
 
 ```json
 {
-	"cache": ".cache/media",
-	"jobs": [
-		{
-			"src": "static/images",
-			"out": "dist/images",
-			"format": "webp",
-			"refs": ["template.html", "static/styles.css"],
-			"exif_transpose": true
-		},
-		{
-			"src": "static/videos",
-			"out": "dist/videos",
-			"match": ["*.jpg"],
-			"format": "webp",
-			"max_width": 1280,
-			"widths": [480, 760],
-			"quality": 80,
-			"prune_source": true
-		}
-	]
+  "cache": ".cache/media",
+  "jobs": [
+    {
+      "src": "static/images",
+      "out": "dist/images",
+      "format": "webp",
+      "refs": ["template.html", "static/styles.css"],
+      "exif_transpose": true
+    },
+    {
+      "src": "static/videos",
+      "out": "dist/videos",
+      "match": ["*.jpg"],
+      "format": "webp",
+      "max_width": 1280,
+      "widths": [480, 760],
+      "quality": 80,
+      "prune_source": true
+    }
+  ]
 }
 ```
 
@@ -369,53 +381,53 @@ A file `src` with a file `out` renames; favicon and video jobs cover the rest:
 
 ```json
 [
-	{
-		"src": "source/logo.png",
-		"out": "static/images/logo.webp",
-		"format": "webp",
-		"trim": true,
-		"max_width": 1000,
-		"quality": 88,
-		"method": 6
-	},
-	{
-		"favicon": {
-			"src": "source/icon.png",
-			"out": "static/favicons",
-			"background": "#ffffff",
-			"trim": true
-		}
-	},
-	{
-		"share": {
-			"src": "source/icon.png",
-			"out": "static/share.jpg",
-			"background": "#ffffff",
-			"padding": 0.12
-		}
-	},
-	{
-		"video": {
-			"src": "source/trailer.mov",
-			"out": "static/videos/trailer.mp4",
-			"command": [
-				"ffmpeg",
-				"-i",
-				"{src}",
-				"-c:v",
-				"libx264",
-				"-crf",
-				"23",
-				"-preset",
-				"slow",
-				"-c:a",
-				"aac",
-				"-movflags",
-				"+faststart",
-				"{out}"
-			]
-		}
-	}
+  {
+    "src": "source/logo.png",
+    "out": "static/images/logo.webp",
+    "format": "webp",
+    "trim": true,
+    "max_width": 1000,
+    "quality": 88,
+    "method": 6
+  },
+  {
+    "favicon": {
+      "src": "source/icon.png",
+      "out": "static/favicons",
+      "background": "#ffffff",
+      "trim": true
+    }
+  },
+  {
+    "share": {
+      "src": "source/icon.png",
+      "out": "static/share.jpg",
+      "background": "#ffffff",
+      "padding": 0.12
+    }
+  },
+  {
+    "video": {
+      "src": "source/trailer.mov",
+      "out": "static/videos/trailer.mp4",
+      "command": [
+        "ffmpeg",
+        "-i",
+        "{src}",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "23",
+        "-preset",
+        "slow",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        "{out}"
+      ]
+    }
+  }
 ]
 ```
 
@@ -472,62 +484,96 @@ pass coordinates. `--window x1,y1,x2,y2` overrides the detection, and
 named after the input stems, so use meaningful names such as `insects.png`,
 `bones.png`, and `menu.png`.
 
+`--expect-size 2622x1206` fails the run when a capture has another size, which
+catches a screenshot harness that changed resolution before the page does:
+
+```bash
+python3 _shared/appshots.py --expect-size 2622x1206 \
+  --out static/images/apps/my-app \
+  source/app-screenshots/my-app/*.png
+```
+
 Use the same three-up fan everywhere:
 
 ```html
 <div class="app-screenshots">
-	<img
-		src="images/apps/my-app/one.webp"
-		alt=""
-		class="app-shot"
-		loading="lazy"
-	/>
-	<img
-		src="images/apps/my-app/two.webp"
-		alt=""
-		class="app-shot"
-		loading="lazy"
-	/>
-	<img
-		src="images/apps/my-app/menu.webp"
-		alt=""
-		class="app-shot app-shot-wide"
-		loading="lazy"
-	/>
+  <img
+    src="images/apps/my-app/one.webp"
+    alt=""
+    class="app-shot"
+    loading="lazy"
+  />
+  <img
+    src="images/apps/my-app/two.webp"
+    alt=""
+    class="app-shot"
+    loading="lazy"
+  />
+  <img
+    src="images/apps/my-app/menu.webp"
+    alt=""
+    class="app-shot app-shot-wide"
+    loading="lazy"
+  />
 </div>
 ```
 
 ```css
 .app-screenshots {
-	position: relative;
-	max-width: 500px;
-	margin: 0 auto;
+  position: relative;
+  max-width: 500px;
+  margin: 0 auto;
 }
 .app-shot {
-	width: auto;
-	max-width: 65%;
-	height: auto;
-	border-radius: 15px;
-	position: relative;
-	display: block;
+  width: auto;
+  max-width: 65%;
+  height: auto;
+  border-radius: 15px;
+  position: relative;
+  display: block;
 }
 .app-shot:first-child {
-	z-index: 1;
+  z-index: 1;
 }
 .app-shot:nth-child(2) {
-	max-width: 60%;
-	margin-left: auto;
-	margin-top: -120px;
-	z-index: 2;
+  max-width: 60%;
+  margin-left: auto;
+  margin-top: -120px;
+  z-index: 2;
 }
 .app-shot-wide {
-	max-width: 75%;
-	margin: -80px auto 0;
-	z-index: 3;
+  max-width: 75%;
+  margin: -80px auto 0;
+  z-index: 3;
 }
 ```
 
 Adjust the negative margins for the site's breakpoints.
+
+## Screenshot utilities
+
+Two image steps that used to live in one site's `scripts/` are shared:
+
+- `trim-screenshot.py` crops the soft drop shadow from a macOS window capture,
+  so the window sits flush in a card. It takes a path or an http(s) URL and
+  writes a PNG:
+
+  ```bash
+  python3 _shared/trim-screenshot.py shot.png source/images/shot.png
+  ```
+
+- `update-website-thumbs.py` screenshots a list of public sites with headless
+  Chrome and crops them to portrait WebP thumbnails. The list is data in the
+  site (`data/web.json`), so the capture logic stays shared:
+
+  ```bash
+  python3 _shared/update-website-thumbs.py
+  python3 _shared/update-website-thumbs.py --out static/images/websites
+  python3 _shared/update-website-thumbs.py site-one site-two
+  ```
+
+  Pass `--sites FILE` for another list, `--size 480x720` for other dimensions,
+  and `CHROME=/path/to/chrome` when Chrome is not in a standard location.
 
 ## CI usage
 
@@ -709,7 +755,9 @@ git subtree add --prefix _shared <tooling-repo-url> main --squash
 
 `bash` and `lftp`. Install `lftp` with `brew install lftp` on macOS or
 `apt-get install lftp` on Debian/Ubuntu. `appshots.py`, `favicons.py`,
-`media.py`, `imgopt.py`, and `ogimage.py` also need Pillow: `python3 -m pip install -r requirements.txt`.
+`media.py`, `imgopt.py`, `ogimage.py`, `trim-screenshot.py`, and
+`update-website-thumbs.py` also need Pillow: `python3 -m pip install -r requirements.txt`.
+`update-website-thumbs.py` needs Google Chrome or Chromium.
 Video jobs need whatever encoder their `command` names: usually `ffmpeg`
 (`brew install ffmpeg` or `apt-get install ffmpeg`), or the built-in
 `avconvert` on macOS. `avconvert` cannot read DNxHR or other non-Apple

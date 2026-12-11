@@ -14,6 +14,9 @@ By default it uses the latest frame, `iphone-18-pro-black-landscape.png` in
 frame's transparent cutout; `--window x1,y1,x2,y2` overrides it. Run
 `--list-borders` to see the frames and their windows.
 
+`--expect-size WIDTHxHEIGHT` fails the run when a capture does not have that
+exact size, which catches a screenshot harness that changed resolution.
+
 Files are named after the input stems, so keep the input names meaningful
 (`insects.png`, `bones.png`, `menu.png`).
 """
@@ -125,6 +128,16 @@ def parse_window(value: str) -> tuple[int, int, int, int]:
     return x1, y1, x2, y2
 
 
+def parse_size(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"(\d+)\s*[x×]\s*(\d+)", value.strip())
+    if not match:
+        raise argparse.ArgumentTypeError("expected WIDTHxHEIGHT, e.g. 2622x1206")
+    width, height = (int(part) for part in match.groups())
+    if width <= 0 or height <= 0:
+        raise argparse.ArgumentTypeError("sizes must be positive")
+    return width, height
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Composite screenshots into a phone border and export WebP."
@@ -144,6 +157,12 @@ def main() -> int:
         "--list-borders",
         action="store_true",
         help="list the borders in borders/ with their screen windows and exit",
+    )
+    parser.add_argument(
+        "--expect-size",
+        type=parse_size,
+        metavar="WIDTHxHEIGHT",
+        help="fail unless every capture has exactly this size",
     )
     parser.add_argument("--out", help="output directory")
     parser.add_argument(
@@ -200,7 +219,12 @@ def main() -> int:
 
     win_w, win_h = x2 - x1, y2 - y1
     for shot_path in args.shots:
-        shot = Image.open(shot_path).convert("RGBA")
+        shot = Image.open(shot_path)
+        if args.expect_size is not None and shot.size != args.expect_size:
+            expected = "x".join(map(str, args.expect_size))
+            actual = "x".join(map(str, shot.size))
+            raise SystemExit(f"{shot_path} is {actual}, expected {expected}")
+        shot = shot.convert("RGBA")
 
         if args.fit == "contain":
             fitted = ImageOps.contain(shot, (win_w, win_h), Image.Resampling.LANCZOS)

@@ -16,25 +16,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 from pathlib import Path
 
 import content
-
-GENERATOR_COMMENT = (
-    "<!doctype html>\n"
-    "<!-- Generated from template.html and content.md by _shared/pagebuild.py"
-    " — edit those files, not this one. -->"
-)
+import sitebuild
 
 
 def sync_static(static: Path, out: Path) -> int:
     """Recreate out/ as a clean copy of static/ and return the file count."""
-    if out.exists():
-        shutil.rmtree(out)
-    shutil.copytree(static, out, ignore=shutil.ignore_patterns(".DS_Store"))
-    return sum(1 for path in out.rglob("*") if path.is_file())
+    return sitebuild.sync_static(static, out)
 
 
 def main() -> int:
@@ -86,7 +77,13 @@ def main() -> int:
     assets = sync_static(args.static, args.out)
 
     output = content.PLACEHOLDER_RE.sub(lambda match: blocks[match.group(1)], template)
-    output = output.replace("<!doctype html>", GENERATOR_COMMENT, 1)
+    output = output.replace(
+        "<!doctype html>",
+        sitebuild.generator_comment(
+            "template.html and content.md", "_shared/pagebuild.py"
+        ),
+        1,
+    )
 
     output_path = args.out / "index.html"
     output_path.write_text(output, encoding="utf-8")

@@ -9,7 +9,7 @@ and SMIL animations so the preview shows a still frame).
 Usage:
   python3 _shared/update-website-thumbs.py                 # all sites
   python3 _shared/update-website-thumbs.py [name ...]      # only these
-  python3 _shared/update-website-thumbs.py --sites data/web.json \\
+  python3 _shared/update-website-thumbs.py --sites content/web.json \
       --out static/images/websites --size 480x720
 
 Set CHROME=/path/to/chrome to override the browser location.
@@ -122,9 +122,9 @@ def main() -> int:
     parser.add_argument(
         "--sites",
         type=Path,
-        default=Path("data/web.json"),
+        default=Path("content/web.json"),
         metavar="FILE",
-        help="JSON list of sites (default: data/web.json)",
+        help="JSON list of sites (default: content/web.json)",
     )
     parser.add_argument(
         "--out",

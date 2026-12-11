@@ -19,8 +19,9 @@ The page shell is a separate template, so a site keeps only the HTML around the
 content. Three placeholders are filled: `{title}`, `{body}`, and
 `{stylesheet}`:
 
-    python3 _shared/mdpage.py privacy --out dist/privacy \\
-        --template privacy/_page.html --stylesheet ../../styles.css --clean
+    python3 _shared/mdpage.py content/pages/privacy --out dist/privacy \
+        --template content/pages/privacy/_page.html \
+        --stylesheet ../../styles.css --clean
 
 `--clean` deletes the output directory first, so pages whose Markdown file was
 removed disappear too.

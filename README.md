@@ -17,8 +17,8 @@ FTP or SFTP host with `lftp`.
 - `content.py` — the shared `[LABEL:]` content grammar and inline Markdown for
   the site build scripts.
 - `mdpage.py` — renders Markdown files as one HTML page each.
-- `pagebuild.py` — builds `dist/index.html` from `template.html`, `content.md`
-  and `static/` for sites without extra build steps.
+- `pagebuild.py` — builds `dist/index.html` from `template.html`,
+  `content/content.md` and `static/` for sites without extra build steps.
 - `sitebuild.py` — the build steps every site script otherwise copies: sync
   `static/` to `dist/`, the generated-page comment, and URL rewriting.
 - `build.sh` — the default build pipeline (`pagebuild.py` plus cache busting)
@@ -45,7 +45,8 @@ shared.
 1. Start from a site with the same deployment target and copy its
    `scripts/build.py`, `scripts/build.sh`, `update.sh`, and `deploy.sh`.
    A site whose build is only placeholders does not need `scripts/build.py`:
-   call `_shared/pagebuild.py` from `scripts/build.sh` instead.
+   call `_shared/pagebuild.py` from `scripts/build.sh` instead. Put the copy in
+   `content/` and any page bundles in `content/pages/`.
 2. Vendor the tooling:
 
    ```bash
@@ -141,22 +142,39 @@ PORT=8080 _shared/serve.sh dist
 
 A site whose build is just placeholders plus content does not need a
 `scripts/build.py`. `pagebuild.py` copies `static/` to `dist/` and fills the
-`{{placeholders}}` in `template.html` from `content.md`:
+`{{placeholders}}` in `template.html` from `content/content.md`:
 
 ```bash
 python3 _shared/pagebuild.py
 ```
 
-The defaults are `template.html`, `content.md`, `static/`, and `dist`; every
-path can be overridden. A site can also run `_shared/build.sh`, which does the
-same and then adds cache-busting hashes, so its `scripts/build.sh` is a single
-`exec`. A site with more build steps (language variants, feeds, data-driven
+The defaults are `template.html`, `content/content.md`, `static/`, and `dist`;
+every path can be overridden. A site can also run `_shared/build.sh`, which does
+the same and then adds cache-busting hashes, so its `scripts/build.sh` is a
+single exec. A site with more build steps (language variants, feeds, data-driven
 sections) keeps its own `scripts/build.py` and imports `content.py` for the
 `[LABEL:]` grammar, inline Markdown, and bilingual splitting instead of copying
 that code, and `sitebuild.py` for `sync_static`, the generator comment, and
 `rewrite_site_url`. cartoon-box.com and jillestheintern.com use `pagebuild.py`
 directly; clubbaboo.com, frameorder.nl, lukaskrepel.nl, patrickschoenmaker.com,
 pianoto.nl and scripple.nl import `content.py`.
+
+## Where content lives
+
+Every site keeps hand-edited material in one place, so a writer can change copy
+without touching the build:
+
+- `content/` — the page copy (`content.md`, and `features.md`, `faq.md`,
+  `learn.md` where a site has them) plus hand-edited data such as `videos.json`,
+  `selection.txt`, `portfolio.json` and the per-section JSON in lukaskrepel.nl.
+- `content/pages/<name>/` — a page bundle served at `/<name>/`: its Markdown
+  files plus the `_page.html` shell that `mdpage.py` wraps them in.
+- `licenses/` — plain third-party notice text, often copied from the app repo.
+- `source/` — binary or generated build inputs (images, videos, MIDI, glyph
+  tables). Not copy: a writer normally leaves these alone.
+
+The layout (`template.html`), the media policy (`media.json`), and the scripts
+stay at the repository root.
 
 The grammar itself is one small format: `[LABEL: name]` blocks, `>` paragraphs,
 `- ` lists, `**bold**`, `*italic*`, `__bold__`, `_italic_`, and `[links](url)`.
@@ -245,12 +263,13 @@ python3 _shared/lazy-load.py dist/index.html dist/en/index.html \
 
 `mdpage.py` renders one HTML page per Markdown file, for simple pages such as
 privacy policies or app terms. Every `<name>.md` becomes
-`<out>/<name>/index.html`, so `privacy/club-baboo-puzzles.md` is served at
-`/privacy/club-baboo-puzzles/`:
+`<out>/<name>/index.html`, so `content/pages/privacy/club-baboo-puzzles.md` is
+served at `/privacy/club-baboo-puzzles/`:
 
 ```bash
-python3 _shared/mdpage.py privacy --out dist/privacy \
-  --template privacy/_page.html --stylesheet ../../styles.css --clean
+python3 _shared/mdpage.py content/pages/privacy --out dist/privacy \
+  --template content/pages/privacy/_page.html \
+  --stylesheet ../../styles.css --clean
 ```
 
 The page shell stays in the site as a template with `{title}`, `{body}`, and
@@ -295,7 +314,7 @@ which is how renames are expressed. Outputs are written with 0644 permissions.
   the source bytes instead (`"copy"`).
 - `include` limits a directory job to a list of paths or a named group from the
   manifest's `groups`. Entries can be selectors that read paths out of JSON, for
-  example `{"json": "data/animations.json", "path": "logos[].src", "dir": "logos"}`.
+  example `{"json": "content/animations.json", "path": "logos[].src", "dir": "logos"}`.
 - `refs` converts only files referenced in the given HTML/CSS; `ref_prefix` is
   the published folder used to match them. `prune_source` deletes the original
   that a site build copied into the output tree, and `cache` reuses encoded
@@ -557,7 +576,7 @@ Two image steps that used to live in one site's `scripts/` are shared:
 
 - `update-website-thumbs.py` screenshots a list of public sites with headless
   Chrome and crops them to portrait WebP thumbnails. The list is data in the
-  site (`data/web.json`), so the capture logic stays shared:
+  site (`content/web.json`), so the capture logic stays shared:
 
   ```bash
   python3 _shared/update-website-thumbs.py

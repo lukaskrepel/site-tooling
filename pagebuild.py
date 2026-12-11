@@ -2,7 +2,7 @@
 """Build a simple page from template.html, content.md and static/.
 
 This is the shared builder for sites whose build is just placeholders plus
-content: `static/` is copied to `dist/`, and `content.md` fills the
+content: `static/` is copied to `dist/`, and `content/content.md` fills the
 `{{placeholders}}` in `template.html` to produce `dist/index.html`.
 
 Sites with extra build steps (language variants, feeds, data-driven sections)
@@ -10,7 +10,8 @@ keep their own `scripts/build.py` and import `content.py` for the grammar.
 
 Usage:
     python3 _shared/pagebuild.py
-    python3 _shared/pagebuild.py --template template.html --content content.md
+    python3 _shared/pagebuild.py --template template.html \
+        --content content/content.md
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def main() -> int:
         "--template", type=Path, default=Path("template.html"), metavar="FILE"
     )
     parser.add_argument(
-        "--content", type=Path, default=Path("content.md"), metavar="FILE"
+        "--content", type=Path, default=Path("content/content.md"), metavar="FILE"
     )
     parser.add_argument("--static", type=Path, default=Path("static"), metavar="DIR")
     parser.add_argument("--out", type=Path, default=Path("dist"), metavar="DIR")

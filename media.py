@@ -43,7 +43,8 @@ Image job keys:
 Other job types:
 
     {"favicon": {"src": ..., "out": DIR, "background": "#rrggbb",
-                 "padding": 0.08, "favicon_padding": 0.03, "trim": true}}
+                 "padding": 0.08, "favicon_padding": 0.03, "no_app_icons": false,
+                 "trim": true}}
     {"share": {"src": ..., "out": FILE, "background": "#rrggbb",
                "padding": 0.12, "fit": "contain", "size": [1200, 630]}}
     {"video": {"src": ..., "out": ..., "command": ["avconvert", "-s",
@@ -121,7 +122,15 @@ IMAGE_KEYS = {
     "ref_prefix",
     "skip_up_to_date",
 }
-FAVICON_KEYS = {"src", "out", "background", "padding", "favicon_padding", "trim"}
+FAVICON_KEYS = {
+    "src",
+    "out",
+    "background",
+    "padding",
+    "favicon_padding",
+    "no_app_icons",
+    "trim",
+}
 SHARE_KEYS = {"src", "out", "background", "padding", "fit", "size", "quality"}
 VIDEO_KEYS = {"src", "out", "command"}
 
@@ -805,6 +814,8 @@ def run_favicon_job(spec: dict, ctx: Context) -> None:
                 command += ["--padding", str(spec["padding"])]
             if spec.get("favicon_padding") is not None:
                 command += ["--favicon-padding", str(spec["favicon_padding"])]
+            if spec.get("no_app_icons"):
+                command += ["--no-app-icons"]
             try:
                 subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
             except subprocess.CalledProcessError as error:

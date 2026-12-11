@@ -301,7 +301,8 @@ which is how renames are expressed. Outputs are written with 0644 permissions.
   that a site build copied into the output tree, and `cache` reuses encoded
   derivatives between builds (add that directory to the site's `.gitignore`).
 - `{"favicon": {...}}` runs `favicons.py`: `background`, app-icon `padding`,
-  `favicon_padding`, and optional `trim`.
+  `favicon_padding`, `no_app_icons` (tab icons only, for sites whose app icon
+  comes from another artwork), and optional `trim`.
 - `{"share": {...}}` runs `ogimage.py`: `background`, `padding`, `fit`
   (`contain` or `cover`), `size`, and `quality`.
 - `{"video": {...}}` runs a command array with `{src}` and `{out}`
